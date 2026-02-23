@@ -1,0 +1,264 @@
+definitions:
+  dto.LoginResponse:
+    properties:
+      accessExpiresAt:
+        type: integer
+      accessExpiresIn:
+        type: integer
+      accessToken:
+        type: string
+      refreshExpiresAt:
+        type: integer
+      refreshExpiresIn:
+        type: integer
+      refreshToken:
+        type: string
+      roleName:
+        type: string
+      tokenType:
+        type: string
+      userID:
+        type: string
+    type: object
+  dto.RefreshTokenRequest:
+    properties:
+      refreshToken:
+        type: string
+    required:
+    - refreshToken
+    type: object
+  dto.RegisterRequest:
+    properties:
+      email:
+        type: string
+      firstName:
+        type: string
+      lastName:
+        type: string
+      password:
+        type: string
+      username:
+        type: string
+    type: object
+  dto.RegisterResponse:
+    properties:
+      accessToken:
+        type: string
+      expiresAt:
+        type: integer
+      expiresIn:
+        type: integer
+      refreshExpiresAt:
+        type: integer
+      refreshExpiresIn:
+        type: integer
+      refreshToken:
+        type: string
+      tokenType:
+        type: string
+    type: object
+  dto.User:
+    properties:
+      createdAt:
+        type: string
+      deletedAt:
+        type: string
+      deletedBy:
+        type: string
+      email:
+        type: string
+      firstName:
+        type: string
+      id:
+        type: string
+      lastName:
+        type: string
+      password:
+        type: string
+      role:
+        type: string
+      updatedAt:
+        type: string
+      username:
+        type: string
+    type: object
+  response.BaseResponse:
+    properties:
+      code:
+        example: 200
+        type: integer
+      data: {}
+      message:
+        example: Success
+        type: string
+      success:
+        example: true
+        type: boolean
+    type: object
+  response.BaseResponseError:
+    properties:
+      code:
+        example: 500
+        type: integer
+      message:
+        example: Internal Server Error
+        type: string
+      success:
+        example: false
+        type: boolean
+    type: object
+info:
+  contact: {}
+paths:
+  /auth/logout:
+    post:
+      consumes:
+      - application/json
+      description: Logout user by revoking access and refresh tokens
+      parameters:
+      - description: Bearer token
+        in: header
+        name: Authorization
+        required: true
+        type: string
+      - description: Refresh token request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/dto.RefreshTokenRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Logout successful
+          schema:
+            $ref: '#/definitions/response.BaseResponse'
+        "400":
+          description: Invalid request
+          schema:
+            $ref: '#/definitions/response.BaseResponseError'
+      summary: Logout
+      tags:
+      - Auth
+  /auth/refresh:
+    post:
+      consumes:
+      - application/json
+      description: Get a new access token using refresh token
+      parameters:
+      - description: Refresh token request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/dto.RefreshTokenRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/dto.LoginResponse'
+              type: object
+        "400":
+          description: Invalid request
+          schema:
+            $ref: '#/definitions/response.BaseResponseError'
+        "401":
+          description: Invalid refresh token
+          schema:
+            $ref: '#/definitions/response.BaseResponseError'
+      summary: Refresh Access Token
+      tags:
+      - Auth
+  /auth/register:
+    post:
+      consumes:
+      - application/json
+      description: Register a new user account
+      parameters:
+      - description: Registration data
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/dto.RegisterRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/dto.RegisterResponse'
+              type: object
+        "400":
+          description: Invalid request or user already exists
+          schema:
+            $ref: '#/definitions/response.BaseResponseError'
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/response.BaseResponseError'
+      summary: User Registration
+      tags:
+      - Auth
+  /user/:
+    get:
+      consumes:
+      - application/json
+      description: Get All Data User
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.BaseResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/dto.User'
+                  type: array
+              type: object
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/response.BaseResponseError'
+      summary: Get User List
+      tags:
+      - User
+  /user/:id:
+    get:
+      consumes:
+      - application/json
+      description: Get User By Id
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.BaseResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/dto.User'
+              type: object
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/response.BaseResponseError'
+      summary: Get User By Id
+      tags:
+      - User
+swagger: "2.0"
