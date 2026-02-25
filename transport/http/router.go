@@ -38,5 +38,5 @@ func (r *Router) SetupRoutes(group string) {
 	})
 
 	// Add user routes from auth handler
-	r.DomainHandlers.AuthHandler.Router(public.Group(""))
+	r.DomainHandlers.AuthHandler.Router(public.Group("/v1"))
 }

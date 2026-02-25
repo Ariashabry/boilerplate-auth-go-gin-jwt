@@ -15,9 +15,9 @@ const docTemplate = `{
     "host": "{{.Host}}",
     "basePath": "{{.BasePath}}",
     "paths": {
-        "/auth/logout": {
+        "/auth/login": {
             "post": {
-                "description": "Logout user by revoking access and refresh tokens",
+                "description": "Login a new user account",
                 "consumes": [
                     "application/json"
                 ],
@@ -27,34 +27,45 @@ const docTemplate = `{
                 "tags": [
                     "Auth"
                 ],
-                "summary": "Logout",
+                "summary": "User Login",
                 "parameters": [
                     {
-                        "type": "string",
-                        "description": "Bearer token",
-                        "name": "Authorization",
-                        "in": "header",
-                        "required": true
-                    },
-                    {
-                        "description": "Refresh token request",
+                        "description": "Login data",
                         "name": "request",
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/dto.RefreshTokenRequest"
+                            "$ref": "#/definitions/dto.LoginRequest"
                         }
                     }
                 ],
                 "responses": {
                     "200": {
-                        "description": "Logout successful",
+                        "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/response.BaseResponse"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.BaseResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/dto.LoginResponse"
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     },
                     "400": {
-                        "description": "Invalid request",
+                        "description": "Invalid request or user already exists",
+                        "schema": {
+                            "$ref": "#/definitions/response.BaseResponseError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
                         "schema": {
                             "$ref": "#/definitions/response.BaseResponseError"
                         }
@@ -62,7 +73,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/auth/refresh": {
+        "/v1/auth/refresh": {
             "post": {
                 "description": "Get a new access token using refresh token",
                 "consumes": [
@@ -120,7 +131,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/auth/register": {
+        "/v1/auth/register": {
             "post": {
                 "description": "Register a new user account",
                 "consumes": [
@@ -178,7 +189,29 @@ const docTemplate = `{
                 }
             }
         },
-        "/user/": {
+        "/v1/auth/user-info": {
+            "post": {
+                "description": "This endpoint gets user info from token.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "auth/auth"
+                ],
+                "summary": "Get user info from token.",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Bearer token",
+                        "name": "Authorization",
+                        "in": "header",
+                        "required": true
+                    }
+                ],
+                "responses": {}
+            }
+        },
+        "/v1/user/": {
             "get": {
                 "description": "Get All Data User",
                 "consumes": [
@@ -222,7 +255,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/user/:id": {
+        "/v1/user/:id": {
             "get": {
                 "description": "Get User By Id",
                 "consumes": [
@@ -265,6 +298,17 @@ const docTemplate = `{
         }
     },
     "definitions": {
+        "dto.LoginRequest": {
+            "type": "object",
+            "properties": {
+                "password": {
+                    "type": "string"
+                },
+                "username": {
+                    "type": "string"
+                }
+            }
+        },
         "dto.LoginResponse": {
             "type": "object",
             "properties": {

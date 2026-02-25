@@ -25,42 +25,33 @@ type RegisterRequest struct {
 
 type RegisterResponse struct {
 	AccessToken      string `json:"accessToken"`
-	ExpiresIn        int    `json:"expiresIn"`
-	ExpiresAt        int64  `json:"expiresAt"`
+	ExpiresIn        int64  `json:"expiresIn"`
+	ExpiresAt        string `json:"expiresAt"`
 	TokenType        string `json:"tokenType"`
 	RefreshToken     string `json:"refreshToken"`
-	RefreshExpiresIn int    `json:"refreshExpiresIn"`
-	RefreshExpiresAt int64  `json:"refreshExpiresAt"`
+	RefreshExpiresIn int64  `json:"refreshExpiresIn"`
+	RefreshExpiresAt string `json:"refreshExpiresAt"`
 }
 
 type LoginResponse struct {
 	AccessToken      string `json:"accessToken"`
-	AccessExpiresIn  int    `json:"accessExpiresIn"`
-	AccessExpiresAt  int64  `json:"accessExpiresAt"`
+	AccessExpiresIn  int64  `json:"accessExpiresIn"`
+	AccessExpiresAt  string `json:"accessExpiresAt"`
 	TokenType        string `json:"tokenType"`
 	RefreshToken     string `json:"refreshToken"`
-	RefreshExpiresIn int    `json:"refreshExpiresIn"`
-	RefreshExpiresAt int64  `json:"refreshExpiresAt"`
+	RefreshExpiresIn int64  `json:"refreshExpiresIn"`
+	RefreshExpiresAt string `json:"refreshExpiresAt"`
 	UserID           string `json:"userID"`
 	RoleName         string `json:"roleName"`
 }
 
 type UserInfoResponse struct {
-	Sub                 *string `json:"sub,omitempty"`
-	Name                *string `json:"name,omitempty"`
-	GivenName           *string `json:"givenName,omitempty"`
-	MiddleName          *string `json:"middleName,omitempty"`
-	Nickname            *string `json:"nickname,omitempty"`
-	Profile             *string `json:"profile,omitempty"`
-	Picture             *string `json:"picture,omitempty"`
-	Website             *string `json:"website,omitempty"`
-	Email               *string `json:"email,omitempty"`
-	EmailVerified       *bool   `json:"emailVerified,omitempty"`
-	Gender              *string `json:"gender,omitempty"`
-	PhoneNumber         *string `json:"phoneNumber,omitempty"`
-	PhoneNumberVerified *bool   `json:"phoneNumberVerified,omitempty"`
-	Username            *string `json:"username,omitempty"`
-	UpdatedAt           *int    `json:"updatedAt,omitempty"`
+	Sub       string `json:"sub,omitempty"`
+	FirstName string `json:"firstName,omitempty"`
+	LastName  string `json:"lastName,omitempty"`
+	Email     string `json:"email,omitempty"`
+	Role      string `json:"role,omitempty"`
+	Username  string `json:"username,omitempty"`
 }
 
 type User struct {
