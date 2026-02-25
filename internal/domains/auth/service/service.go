@@ -29,6 +29,7 @@ type AuthService interface {
 	ValidateRefreshToken(ctx context.Context, token string) (userID string, err error)
 	RevokeToken(ctx context.Context, jti string, tokenType string) error
 	Register(ctx context.Context, req *dto.RegisterRequest) (token string, refreshToken string, err error)
+	GetUserInfo(ctx context.Context, token string) (res dto.UserInfoResponse, err error)
 }
 
 // info: Dependency Injection Container
@@ -177,16 +178,19 @@ func (s *AuthServiceImpl) CreateToken(ctx context.Context, dataAuth *dto.User) (
 		return "", err
 	}
 	claims := jwt.MapClaims{
-		"id":       dataAuth.ID.String(),
-		"username": dataAuth.Username,
-		"email":    dataAuth.Email,
-		"sub":      dataAuth.ID.String(),            // Subject (user identifier)
-		"iss":      s.Env.AppName,                   // Issuer
-		"aud":      jwt.ClaimStrings{s.Env.AppName}, // Audience
-		"typ":      "JWT",                           // Type
-		"exp":      expirationTime.Unix(),
-		"iat":      time.Now().Unix(),
-		"jti":      jti, // Unique token ID
+		"id":        dataAuth.ID.String(),
+		"username":  dataAuth.Username,
+		"email":     dataAuth.Email,
+		"firstName": dataAuth.FirstName,
+		"lastName":  dataAuth.LastName,
+		"role":      dataAuth.Role,
+		"sub":       dataAuth.ID.String(),            // Subject (user identifier)
+		"iss":       s.Env.AppName,                   // Issuer
+		"aud":       jwt.ClaimStrings{s.Env.AppName}, // Audience
+		"typ":       "JWT",                           // Type
+		"exp":       expirationTime.Unix(),
+		"iat":       time.Now().Unix(),
+		"jti":       jti, // Unique token ID
 	}
 
 	jwtToken := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
@@ -382,4 +386,42 @@ func (s *AuthServiceImpl) Register(ctx context.Context, req *dto.RegisterRequest
 
 	s.Log.Info(fmt.Sprintf("User registered successfully: %s", createdUser.ID.String()))
 	return token, refreshToken, nil
+}
+
+// get user info from token
+func (s *AuthServiceImpl) GetUserInfo(ctx context.Context, token string) (res dto.UserInfoResponse, err error) {
+	//decode token
+	claims := jwt.MapClaims{}
+	_, err = jwt.ParseWithClaims(token, claims, func(token *jwt.Token) (interface{}, error) {
+		return []byte(s.Env.JWTSecretKey), nil
+	})
+	if err != nil {
+		s.Log.Error("Failed to parse token: " + err.Error())
+		return res, err
+	}
+
+	// Extract claims safely, handling nil values and type conversions
+	if sub, ok := claims["sub"].(string); ok {
+		res.Sub = sub
+	}
+	if firstName, ok := claims["firstName"].(string); ok {
+		res.FirstName = firstName
+	}
+	if lastName, ok := claims["lastName"].(string); ok {
+		res.LastName = lastName
+	}
+	if email, ok := claims["email"].(string); ok {
+		res.Email = email
+	}
+	if role, ok := claims["role"].(string); ok {
+		res.Role = role
+	}
+	if username, ok := claims["username"].(string); ok {
+		res.Username = username
+	}
+
+	if res.Sub != "" {
+		s.Log.Info(fmt.Sprintf("User info retrieved successfully for sub: %s", res.Sub))
+	}
+	return res, nil
 }

@@ -4,11 +4,13 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/ariashabry/boilerplate-auth-go-gin-jwt/helpers/log"
 	"github.com/ariashabry/boilerplate-auth-go-gin-jwt/internal/domains/auth/model/dto"
 	"github.com/ariashabry/boilerplate-auth-go-gin-jwt/internal/domains/auth/service"
+	"github.com/ariashabry/boilerplate-auth-go-gin-jwt/shared/failure"
 	"github.com/ariashabry/boilerplate-auth-go-gin-jwt/transport/http/response"
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
@@ -32,6 +34,7 @@ func (c *AuthHandler) Router(group *gin.RouterGroup) {
 		public.POST("/register", c.Register)
 		public.POST("/refresh", c.Refresh)
 		public.POST("/logout", c.Logout)
+		public.GET("/user-info", c.UserInfo)
 	}
 
 	userGroup := group.Group("/user")
@@ -48,7 +51,7 @@ func (c *AuthHandler) Router(group *gin.RouterGroup) {
 // @Produce json
 // @Success 200 {object} response.BaseResponse{data=[]dto.User}
 // @Failure 500 {object} response.BaseResponseError "Internal server error"
-// @Router /user/ [get]
+// @Router /v1/user/ [get]
 func (h *AuthHandler) GetUserList(ctx *gin.Context) {
 	data, err := h.svc.GetUserList(ctx.Request.Context())
 	if err != nil {
@@ -88,7 +91,7 @@ func (h *AuthHandler) GetUserList(ctx *gin.Context) {
 // @Produce json
 // @Success 200 {object} response.BaseResponse{data=dto.User}
 // @Failure 500 {object} response.BaseResponseError "Internal server error"
-// @Router /user/:id [get]
+// @Router /v1/user/:id [get]
 func (h *AuthHandler) GetUserById(ctx *gin.Context) {
 	id := ctx.Param("id")
 	data, err := h.svc.GetUserById(ctx.Request.Context(), id)
@@ -122,6 +125,16 @@ func (h *AuthHandler) GetUserById(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, resp)
 }
 
+// @Summary User Login
+// @Description Login a new user account
+// @Tags Auth
+// @Accept json
+// @Produce json
+// @Param request body dto.LoginRequest true "Login data"
+// @Success 200 {object} response.BaseResponse{data=dto.LoginResponse}
+// @Failure 400 {object} response.BaseResponseError "Invalid request or user already exists"
+// @Failure 500 {object} response.BaseResponseError "Internal server error"
+// @Router /auth/login [post]
 func (h *AuthHandler) Login(ctx *gin.Context) {
 	req := dto.LoginRequest{}
 	if err := ctx.ShouldBindJSON(&req); err != nil {
@@ -188,20 +201,56 @@ func (h *AuthHandler) Login(ctx *gin.Context) {
 		return
 	}
 
+	// Parse tokens to get expiration times
+	accessClaims := jwt.MapClaims{}
+	jwt.ParseWithClaims(accessToken, accessClaims, func(token *jwt.Token) (interface{}, error) {
+		return []byte(""), nil // We don't validate here, just parse
+	})
+
+	refreshClaims := jwt.MapClaims{}
+	jwt.ParseWithClaims(refreshToken, refreshClaims, func(token *jwt.Token) (interface{}, error) {
+		return []byte(""), nil
+	})
+
+	// Calculate expiration times
+	now := time.Now()
+	var accessExpiresAt string = ""
+	var accessExpiresIn int64 = 0
+	var refreshExpiresAt string = ""
+	var refreshExpiresIn int64 = 0
+
+	if exp, ok := accessClaims["exp"].(float64); ok {
+		expTime := time.Unix(int64(exp), 0)
+		accessExpiresAt = expTime.Format(time.RFC3339Nano)
+		accessExpiresIn = int64(exp) - now.Unix()
+		if accessExpiresIn < 0 {
+			accessExpiresIn = 0
+		}
+	}
+
+	if exp, ok := refreshClaims["exp"].(float64); ok {
+		expTime := time.Unix(int64(exp), 0)
+		refreshExpiresAt = expTime.Format(time.RFC3339Nano)
+		refreshExpiresIn = int64(exp) - now.Unix()
+		if refreshExpiresIn < 0 {
+			refreshExpiresIn = 0
+		}
+	}
+
 	// Set refresh token as HttpOnly cookie (optional but recommended)
 	ctx.SetCookie("refresh_token", refreshToken, 7*24*3600, "/", "", false, true)
 
 	resp := response.BaseResponse{
 		Data: dto.LoginResponse{
 			AccessToken:      accessToken,
-			AccessExpiresAt:  0,   // Can be calculated from JWT if needed
-			AccessExpiresIn:  900, // 15 minutes in seconds
+			AccessExpiresAt:  accessExpiresAt,
+			AccessExpiresIn:  accessExpiresIn,
 			RefreshToken:     refreshToken,
-			RefreshExpiresAt: 0,      // Can be calculated from JWT if needed
-			RefreshExpiresIn: 604800, // 7 days in seconds
+			RefreshExpiresAt: refreshExpiresAt,
+			RefreshExpiresIn: refreshExpiresIn,
 			TokenType:        "Bearer",
 			UserID:           user.ID.String(),
-			RoleName:         "", // Add role if available in your User model
+			RoleName:         user.Role,
 		},
 		Code:    http.StatusOK,
 		Success: true,
@@ -219,7 +268,7 @@ func (h *AuthHandler) Login(ctx *gin.Context) {
 // @Success 201 {object} response.BaseResponse{data=dto.RegisterResponse}
 // @Failure 400 {object} response.BaseResponseError "Invalid request or user already exists"
 // @Failure 500 {object} response.BaseResponseError "Internal server error"
-// @Router /auth/register [post]
+// @Router /v1/auth/register [post]
 func (h *AuthHandler) Register(ctx *gin.Context) {
 	var req dto.RegisterRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
@@ -257,18 +306,54 @@ func (h *AuthHandler) Register(ctx *gin.Context) {
 		return
 	}
 
+	// Parse tokens to get expiration times
+	accessClaims := jwt.MapClaims{}
+	jwt.ParseWithClaims(accessToken, accessClaims, func(token *jwt.Token) (interface{}, error) {
+		return []byte(""), nil // We don't validate here, just parse
+	})
+
+	refreshClaims := jwt.MapClaims{}
+	jwt.ParseWithClaims(refreshToken, refreshClaims, func(token *jwt.Token) (interface{}, error) {
+		return []byte(""), nil
+	})
+
+	// Calculate expiration times
+	now := time.Now()
+	var expiresAt string = ""
+	var expiresIn int64 = 0
+	var refreshExpiresAt string = ""
+	var refreshExpiresIn int64 = 0
+
+	if exp, ok := accessClaims["exp"].(float64); ok {
+		expTime := time.Unix(int64(exp), 0)
+		expiresAt = expTime.Format(time.RFC3339Nano)
+		expiresIn = int64(exp) - now.Unix()
+		if expiresIn < 0 {
+			expiresIn = 0
+		}
+	}
+
+	if exp, ok := refreshClaims["exp"].(float64); ok {
+		expTime := time.Unix(int64(exp), 0)
+		refreshExpiresAt = expTime.Format(time.RFC3339Nano)
+		refreshExpiresIn = int64(exp) - now.Unix()
+		if refreshExpiresIn < 0 {
+			refreshExpiresIn = 0
+		}
+	}
+
 	// Set refresh token as HttpOnly cookie
 	ctx.SetCookie("refresh_token", refreshToken, 7*24*3600, "/", "", false, true)
 
 	resp := response.BaseResponse{
 		Data: dto.RegisterResponse{
 			AccessToken:      accessToken,
-			ExpiresIn:        900, // 15 minutes
-			ExpiresAt:        time.Now().Add(15 * time.Minute).Unix(),
+			ExpiresIn:        expiresIn,
+			ExpiresAt:        expiresAt,
 			TokenType:        "Bearer",
 			RefreshToken:     refreshToken,
-			RefreshExpiresIn: 604800, // 7 days
-			RefreshExpiresAt: time.Now().Add(7 * 24 * time.Hour).Unix(),
+			RefreshExpiresIn: refreshExpiresIn,
+			RefreshExpiresAt: refreshExpiresAt,
 		},
 		Code:    http.StatusCreated,
 		Success: true,
@@ -286,7 +371,7 @@ func (h *AuthHandler) Register(ctx *gin.Context) {
 // @Success 200 {object} response.BaseResponse{data=dto.LoginResponse}
 // @Failure 400 {object} response.BaseResponseError "Invalid request"
 // @Failure 401 {object} response.BaseResponseError "Invalid refresh token"
-// @Router /auth/refresh [post]
+// @Router /v1/auth/refresh [post]
 func (h *AuthHandler) Refresh(ctx *gin.Context) {
 	var req dto.RefreshTokenRequest
 
@@ -332,17 +417,53 @@ func (h *AuthHandler) Refresh(ctx *gin.Context) {
 		return
 	}
 
+	// Parse access token to get expiration time
+	accessClaims := jwt.MapClaims{}
+	jwt.ParseWithClaims(newAccessToken, accessClaims, func(token *jwt.Token) (interface{}, error) {
+		return []byte(""), nil
+	})
+
+	// Parse refresh token to get expiration time
+	refreshClaims := jwt.MapClaims{}
+	jwt.ParseWithClaims(req.RefreshToken, refreshClaims, func(token *jwt.Token) (interface{}, error) {
+		return []byte(""), nil
+	})
+
+	now := time.Now()
+	var accessExpiresAt string = ""
+	var accessExpiresIn int64 = 0
+	var refreshExpiresAt string = ""
+	var refreshExpiresIn int64 = 0
+
+	if exp, ok := accessClaims["exp"].(float64); ok {
+		expTime := time.Unix(int64(exp), 0)
+		accessExpiresAt = expTime.Format(time.RFC3339Nano)
+		accessExpiresIn = int64(exp) - now.Unix()
+		if accessExpiresIn < 0 {
+			accessExpiresIn = 0
+		}
+	}
+
+	if exp, ok := refreshClaims["exp"].(float64); ok {
+		expTime := time.Unix(int64(exp), 0)
+		refreshExpiresAt = expTime.Format(time.RFC3339Nano)
+		refreshExpiresIn = int64(exp) - now.Unix()
+		if refreshExpiresIn < 0 {
+			refreshExpiresIn = 0
+		}
+	}
+
 	resp := response.BaseResponse{
 		Data: dto.LoginResponse{
 			AccessToken:      newAccessToken,
-			AccessExpiresAt:  0,
-			AccessExpiresIn:  900,              // 15 minutes
+			AccessExpiresAt:  accessExpiresAt,
+			AccessExpiresIn:  accessExpiresIn,
 			RefreshToken:     req.RefreshToken, // Return same refresh token
-			RefreshExpiresAt: 0,
-			RefreshExpiresIn: 604800, // 7 days
+			RefreshExpiresAt: refreshExpiresAt,
+			RefreshExpiresIn: refreshExpiresIn,
 			TokenType:        "Bearer",
 			UserID:           user.ID.String(),
-			RoleName:         "",
+			RoleName:         user.Role,
 		},
 		Code:    http.StatusOK,
 		Success: true,
@@ -351,16 +472,13 @@ func (h *AuthHandler) Refresh(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, resp)
 }
 
-// @Summary Logout
-// @Description Logout user by revoking access and refresh tokens
-// @Tags Auth
-// @Accept json
-// @Produce json
+// get user info from token from Authorization Header
+// @Summary Get user info from token.
+// @Description This endpoint gets user info from token.
+// @Tags auth/auth
 // @Param Authorization header string true "Bearer token"
-// @Param request body dto.RefreshTokenRequest true "Refresh token request"
-// @Success 200 {object} response.BaseResponse "Logout successful"
-// @Failure 400 {object} response.BaseResponseError "Invalid request"
-// @Router /auth/logout [post]
+// @Produce json
+// @Router /v1/auth/user-info [post]
 func (h *AuthHandler) Logout(ctx *gin.Context) {
 	var req dto.RefreshTokenRequest
 
@@ -442,4 +560,32 @@ func (h *AuthHandler) Logout(ctx *gin.Context) {
 		Message: "Logout successful",
 	}
 	ctx.JSON(http.StatusOK, resp)
+}
+
+// get user info from token from Authorization Header
+// @Summary Get user info from token.
+// @Description This endpoint gets user info from token.
+// @Tags auth/auth
+// @Param Authorization header string true "Bearer token"
+// @Produce json
+// @Router /v1/auth/user-info [get]
+func (h *AuthHandler) UserInfo(ctx *gin.Context) {
+	token := strings.Split(ctx.GetHeader("Authorization"), "Bearer ")[1]
+	if token == "" {
+		response.WithError(ctx, failure.BadRequestFromString("missing token"))
+		return
+	}
+
+	userInfo, err := h.svc.GetUserInfo(ctx.Request.Context(), token)
+	if err != nil {
+		response.WithError(ctx, err)
+		return
+	}
+	res := response.BaseResponse{
+		Data:    userInfo,
+		Code:    http.StatusOK,
+		Success: true,
+		Message: "User info retrieved successfully",
+	}
+	ctx.JSON(http.StatusOK, res)
 }
